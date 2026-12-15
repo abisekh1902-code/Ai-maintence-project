@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Predictive Maintenance Analyzer</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 28px; }
+    .container { max-width: 860px; margin: auto; }
+    .card, .history-box { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
+    .card { max-width: 560px; margin-left: auto; margin-right: auto; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .preset-row { display: flex; gap: 10px; margin-top: 10px; }
+    .preset-btn { flex: 1; padding: 8px; font-size: 13px; border-radius: 6px; border: none; cursor: pointer; }
+    .safe-btn { background: #15803d; color: #fff; }
+    .risk-btn { background: #b91c1c; color: #fff; }
+    label { display: block; margin-top: 10px; font-size: 13px; color: #cbd5e1; }
+    input, select { width: 100%; padding: 8px; margin-top: 4px; border-radius: 6px; border: none; box-sizing: border-box; }
+    button.submit-btn { margin-top: 14px; width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+    button.sec-btn { margin-top: 10px; width: 100%; padding: 9px; background: #334155; color: #fff; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .result { margin-top: 16px; padding: 14px; background: #0f172a; border-radius: 8px; border-left: 4px solid #38bdf8; }
+    .badge-alert { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #7f1d1d; color: #fca5a5; font-size: 12px; font-weight: bold; }
+    .badge-safe { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #14532d; color: #86efac; font-size: 12px; font-weight: bold; }
+    .status-msg { margin-top: 10px; font-size: 13px; color: #93c5fd; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #334155; text-align: left; }
+    th { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h2>Account Login / Register</h2>
+      <label>Email</label>
+      <input id="auth_email" type="email" placeholder="operator@example.com" />
+      <label>Password</label>
+      <input id="auth_password" type="password" placeholder="Enter password" />
+      <div class="row-2">
+        <button type="button" class="submit-btn" onclick="loginUser()">Login</button>
+        <button type="button" class="sec-btn" onclick="registerUser()">Register</button>
+      </div>
+      <div id="auth_status" class="status-msg">Not logged in</div>
+    </div>
+
+    <div class="card">
+      <h2>Predictive Maintenance Analyzer</h2>
+
+      <div class="preset-row">
+        <button type="button" class="preset-btn safe-btn" onclick="fillSafe()">Load Safe Sample</button>
+        <button type="button" class="preset-btn risk-btn" onclick="fillRisky()">Load Risky Sample</button>
+      </div>
+
+      <form id="predictForm" onsubmit="submitPrediction(event)">
+        <label>Machine Type</label>
+        <select id="machine_type" name="machine_type">
+          <option value="L">Low (L)</option>
+          <option value="M">Medium (M)</option>
+          <option value="H">High (H)</option>
+        </select>
+
+        <label>Air Temperature (K)</label>
+        <input id="air_temp" type="number" step="any" value="302.5" required />
+
+        <label>Process Temperature (K)</label>
+        <input id="process_temp" type="number" step="any" value="310.2" required />
+
+        <label>Rotational Speed (RPM)</label>
+        <input id="rpm" type="number" step="any" value="1350" required />
+
+        <label>Torque (Nm)</label>
+        <input id="torque" type="number" step="any" value="58.4" required />
+
+        <label>Tool Wear (min)</label>
+        <input id="tool_wear" type="number" step="any" value="210" required />
+
+        <button class="submit-btn" type="submit">Run Analysis</button>
+      </form>
+
+      <div id="resultBox" class="result" style="display: none;"></div>
+    </div>
+
+    <div class="history-box">
+      <h3>Recent Prediction History (SQLite)</h3>
+      <div id="historyContainer"><p>Login panni prediction run pannunga.</p></div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem("access_token") || "";
+    updateAuthStatus();
+    if (token) loadHistory();
+
+    function updateAuthStatus() {
+      const el = document.getElementById("auth_status");
+      el.textContent = token ? "Logged in (Token ready)" : "Not logged in";
+    }
+
+    async function registerUser() {
+      const email = document.getElementById("auth_email").value.trim();
+      const password = document.getElementById("auth_password").value;
+      const res = await fetch("/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      document.getElementById("auth_status").textContent = res.ok
+        ? "Registered! Now click Login."
+        : (data.detail || "Register failed");
+    }
+
+    async function loginUser() {
+      const email = document.getElementById("auth_email").value.trim();
+      const password = document.getElementById("auth_password").value;
+      const formData = new URLSearchParams();
+      formData.append("username", email);
+      formData.append("password", password);
+
+      const res = await fetch("/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData
+      });
+      const data = await res.json();
+      if (res.ok && data.access_token) {
+        token = data.access_token;
+        localStorage.setItem("access_token", token);
+        updateAuthStatus();
+        loadHistory();
+      } else {
+        document.getElementById("auth_status").textContent = data.detail || "Login failed";
+      }
+    }
+
+    function fillSafe() {
+      document.getElementById("machine_type").value = "L";
+      document.getElementById("air_temp").value = "298.2";
+      document.getElementById("process_temp").value = "308.5";
+      document.getElementById("rpm").value = "1550";
+      document.getElementById("torque").value = "28.5";
+      document.getElementById("tool_wear").value = "15";
+    }
+
+    function fillRisky() {
+      document.getElementById("machine_type").value = "L";
+      document.getElementById("air_temp").value = "302.5";
+      document.getElementById("process_temp").value = "310.2";
+      document.getElementById("rpm").value = "1350";
+      document.getElementById("torque").value = "58.4";
+      document.getElementById("tool_wear").value = "210";
+    }
+
+    async function submitPrediction(e) {
+      e.preventDefault();
+      if (!token) {
+        alert("First Login pannunga!");
+        return;
+      }
+      const mType = document.getElementById("machine_type").value;
+      const payload = {
+        air_temperature_k: parseFloat(document.getElementById("air_temp").value),
+        process_temperature_k: parseFloat(document.getElementById("process_temp").value),
+        rotational_speed_rpm: parseFloat(document.getElementById("rpm").value),
+        torque_nm: parseFloat(document.getElementById("torque").value),
+        tool_wear_min: parseFloat(document.getElementById("tool_wear").value),
+        type_H: mType === "H" ? 1 : 0,
+        type_L: mType === "L" ? 1 : 0,
+        type_M: mType === "M" ? 1 : 0
+      };
+
+      const res = await fetch("/predict", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || "Prediction failed");
+        return;
+      }
+
+      const p = data.prediction;
+      const probPct = `${(Number(p.failure_probability) * 100).toFixed(2)}%`;
+      const isAlert = String(p.alert).includes("Alert");
+      const box = document.getElementById("resultBox");
+      box.style.display = "block";
+      box.innerHTML = `
+        <p><strong>User:</strong> ${data.user}</p>
+        <p><strong>Predicted Failure (0=No, 1=Yes):</strong> ${p.predicted_failure}</p>
+        <p><strong>Failure Probability:</strong> ${probPct}</p>
+        <p><span class="${isAlert ? "badge-alert" : "badge-safe"}">${p.alert}</span></p>
+      `;
+      loadHistory();
+    }
+
+    async function loadHistory() {
+      if (!token) return;
+      const res = await fetch("/predictions", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const container = document.getElementById("historyContainer");
+      if (!data.logs || data.logs.length === 0) {
+        container.innerHTML = "<p>No predictions saved yet.</p>";
+        return;
+      }
+
+      const rows = data.logs.map(item => {
+        const isAlert = String(item.alert).includes("Alert");
+        const probPct = `${(Number(item.failure_probability) * 100).toFixed(2)}%`;
+        return `
+          <tr>
+            <td>${item.created_at || ""}</td>
+            <td>${item.user_email}</td>
+            <td>${item.torque_nm}</td>
+            <td>${item.tool_wear_min}</td>
+            <td>${item.predicted_failure}</td>
+            <td>${probPct}</td>
+            <td><span class="${isAlert ? "badge-alert" : "badge-safe"}">${isAlert ? "Alert" : "Safe"}</span></td>
+          </tr>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>User</th>
+              <th>Torque</th>
+              <th>Wear</th>
+              <th>Pred</th>
+              <th>Prob</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+  </script>
+</body>
+</html>
