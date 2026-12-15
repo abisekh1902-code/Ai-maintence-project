@@ -4,3 +4,7 @@ python-dotenv
 python-jose[cryptography]
 passlib[bcrypt]
 sqlalchemy
+joblib
+scikit-learn
+pandas
+numpy
