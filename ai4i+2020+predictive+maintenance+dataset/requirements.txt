@@ -1,4 +1,3 @@
-.env
 maintenance.db
 *.db
 .venv/
