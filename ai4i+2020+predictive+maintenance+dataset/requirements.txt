@@ -1,4 +1,2 @@
-maintenance.db
-*.db
-.venv/
-venv/
+fastapi
+uvicorn
