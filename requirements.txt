@@ -1,6 +1,2 @@
-﻿*.py[cod]
-.env
-maintenance.db
-*.db
-.venv/
-venv/
+﻿fastapi
+uvicorn
