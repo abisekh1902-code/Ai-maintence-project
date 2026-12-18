@@ -7,5 +7,5 @@ passlib[bcrypt]
 pydantic-settings
 sqlalchemy
 pandas
-scikit-learn
+scikit-learn==1.10.0
 joblib
