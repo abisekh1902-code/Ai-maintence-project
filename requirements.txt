@@ -3,7 +3,7 @@ uvicorn
 python-dotenv
 python-jose[cryptography]
 python-multipart
-passlib[bcrypt]
+bcrypt
 pydantic-settings
 sqlalchemy
 pandas

@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 import os
 from typing import Optional
+
+import bcrypt
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 load_dotenv()
@@ -14,16 +15,22 @@ SECRET_KEY = os.getenv("SECRET_KEY", "change-this-secret-key-in-production")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
 
 def hash_password(password: str) -> str:
-  return pwd_context.hash(password)
+  pw_bytes = password.encode("utf-8")[:72]
+  return bcrypt.hashpw(pw_bytes, bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-  return pwd_context.verify(plain_password, hashed_password)
+  if not plain_password or not hashed_password:
+    return False
+  try:
+    pw_bytes = plain_password.encode("utf-8")[:72]
+    return bcrypt.checkpw(pw_bytes, hashed_password.encode("utf-8"))
+  except Exception:
+    return False
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
