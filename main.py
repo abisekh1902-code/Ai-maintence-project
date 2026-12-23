@@ -12,6 +12,7 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 import models
 from predict import run_prediction
 from pydantic import BaseModel, Field, field_validator
+from rag import retrieve_guidance
 from sqlalchemy.orm import Session
 
 logging.basicConfig(
@@ -172,8 +173,20 @@ def predict(
     db: Session = Depends(get_db),
 ):
   t0 = time.perf_counter()
-  result = run_prediction(payload.model_dump())
+  payload_dict = payload.model_dump()
+  result = run_prediction(payload_dict)
   inference_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+  try:
+    guidance = retrieve_guidance(payload_dict, result)
+  except Exception:
+    logger.exception("rag_guidance_failed user=%s", current_email)
+    guidance = {
+        "summary": "RAG guidance unavailable; review SOP documents manually.",
+        "risk_factors": [],
+        "recommended_actions": [],
+        "sources": [],
+    }
 
   log_entry = models.PredictionLog(
       user_email=current_email,
@@ -194,7 +207,8 @@ def predict(
   db.refresh(log_entry)
 
   logger.info(
-      "prediction_completed user=%s log_id=%s inference_ms=%s predicted_failure=%s",
+      "prediction_completed user=%s log_id=%s inference_ms=%s"
+      " predicted_failure=%s",
       current_email,
       log_entry.id,
       inference_ms,
@@ -206,6 +220,22 @@ def predict(
       "log_id": log_entry.id,
       "inference_ms": inference_ms,
       "prediction": result,
+      "guidance": guidance,
+  }
+
+
+@app.post("/explain")
+def explain_prediction(
+    payload: PredictRequest,
+    current_email: str = Depends(get_current_user_email),
+):
+  payload_dict = payload.model_dump()
+  result = run_prediction(payload_dict)
+  guidance = retrieve_guidance(payload_dict, result)
+  return {
+      "user": current_email,
+      "prediction": result,
+      "guidance": guidance,
   }
 
 
